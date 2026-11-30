@@ -6,6 +6,7 @@ import userService from '../src/service/user-service'
 import proxyService from '../src/service/proxy-service'
 import kvObjService from '../src/service/kv-obj-service'
 import {publicObjectKey} from '../src/utils/public-object-key'
+import {prepareRelease} from '../scripts/prepare-production.mjs'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -36,6 +37,28 @@ function sqliteContext(sqlite) {
 }
 
 describe('v3.6.0 integration', () => {
+    it('prepares release schema and cache over the deployment API without the public initializer', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const sqlite = new DatabaseSync(':memory:')
+        try {
+            const c = sqliteContext(sqlite)
+            await dbInit.intDB(c)
+            for (const name of ['v2_3DB','v2_4DB','v2_5DB','v2_6DB','v2_7DB','v2_8DB','v3_0DB','v3_1DB','v3_2DB','v3_3DB','v3_4DB']) await dbInit[name](c)
+            sqlite.exec(`UPDATE setting SET title='preserve title',auto_refresh=0,resend_tokens='{"example.com":"unit-key"}'`)
+            const request = vi.fn(async (path, method, body) => {
+                if (method === 'PUT') return {success:true}
+                const results = body.sql.split(';').filter(sql => sql.trim()).map(sql => ({success:true,results:sqlite.prepare(sql).all()}))
+                return {success:true,result:results}
+            })
+            const config = {account_id:'unit-account',d1_databases:[{binding:'db',database_id:'unit-db'}],kv_namespaces:[{binding:'kv',id:'unit-kv'}]}
+            for (let i=0;i<2;i++) expect(await prepareRelease(request,config)).toEqual({prepared:true,autoRefresh:1})
+            const cacheWrites = request.mock.calls.filter(call => call[1] === 'PUT')
+            expect(cacheWrites).toHaveLength(2)
+            expect(cacheWrites[0][0]).toBe('/accounts/unit-account/storage/kv/namespaces/unit-kv/values/setting%3A')
+            expect(JSON.parse(cacheWrites[0][2])).toMatchObject({title:'preserve title',autoRefresh:1,loginVerify:1,loginVerifyCount:1,resendTokens:{'example.com':'unit-key'}})
+            expect(request.mock.calls.every(call => !call[0].includes('/init/'))).toBe(true)
+        } finally { sqlite.close() }
+    })
     it.each([false, true])('upgrades a v3.4 schema and preserves settings, mail, trash, attachments and receipts (fork: %s)', async fork => {
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         vi.spyOn(settingService, 'refresh').mockResolvedValue()

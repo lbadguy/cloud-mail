@@ -129,33 +129,17 @@ jobs:
 
       # Apply this additive column before new code can receive email; keeping
       # it after a rollback is harmless and avoids a deployment-time write gap.
-      - name: Prepare compatible additive schema
+      - name: Prepare compatible additive schema and settings
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Push-Location mail-worker
           try {
-            $schema = pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command "SELECT name FROM pragma_table_info('email') WHERE name = 'source_headers'" --json | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0) { throw 'Reading source header schema failed.' }
-            if (-not $schema -or $schema[0].success -ne $true) { throw 'Invalid source header schema response.' }
-            if (@($schema[0].results).Count -eq 0) {
-              pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command 'ALTER TABLE email ADD COLUMN source_headers TEXT' --json
-              if ($LASTEXITCODE -ne 0) { throw 'Preparing source header storage failed.' }
-            }
-            foreach ($column in @('login_verify', 'login_verify_count')) {
-              $existing = pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command "SELECT name FROM pragma_table_info('setting') WHERE name = '$column'" --json | ConvertFrom-Json
-              if ($LASTEXITCODE -ne 0 -or -not $existing -or $existing[0].success -ne $true) { throw "Reading $column schema failed." }
-              if (@($existing[0].results).Count -eq 0) {
-                pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command "ALTER TABLE setting ADD COLUMN $column INTEGER NOT NULL DEFAULT 1" --json
-                if ($LASTEXITCODE -ne 0) { throw "Preparing $column storage failed." }
-              }
-            }
-            pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command 'CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time); CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE); CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)' --json
-            if ($LASTEXITCODE -ne 0) { throw 'Preparing mail search indexes failed.' }
+            node scripts/prepare-production.mjs --apply
+            if ($LASTEXITCODE -ne 0) { throw 'Release schema/cache preparation failed.' }
           } finally {
             Pop-Location
           }
-
       - name: Deploy Worker
         id: deploy
         shell: pwsh
@@ -167,18 +151,6 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Worker deployment failed.' }
           } finally {
             Pop-Location
-          }
-
-      - name: Apply compatible database initialization
-        shell: pwsh
-        env:
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $encoded = [uri]::EscapeDataString($env:JWT_SECRET)
-          $response = Invoke-WebRequest -Uri "https://mymail.lc7c.com/api/init/$encoded" -UseBasicParsing -TimeoutSec 45
-          if ($response.StatusCode -ne 200 -or $response.Content.Trim() -ne 'success') {
-            throw "Database initialization failed: HTTP $($response.StatusCode)"
           }
 
       - name: Verify production health

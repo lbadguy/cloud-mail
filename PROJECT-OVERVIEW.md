@@ -214,3 +214,6 @@ Relevant checks: frontend `test/attachment-preview.test.js`, Worker `test/attach
 - Sender mailbox/name selection and private attachment previews are retained alongside upstream CC/BCC. Recipients' BCC lists remain excluded from inbound copies.
 - Public object routes and the KV object reader restrict keys to `attachments/` and `static/`, preserving the local security hardening found before integration.
 - The original local checkout had uncommitted object-access changes; they were left intact. The integration was prepared in `D:\nothing just test\cloud-mail-update-v360`.
+
+- Release preparation now runs through the existing Cloudflare deployment API authorization in mail-worker/scripts/prepare-production.mjs, before uploading code. It applies only this release's additive schema/index changes and refreshes the existing settings cache; it does not depend on the public initializer or put JWT secrets in URLs. The public initializer remains available for normal upstream installations.
+- Cloudflare prevents version rollback across Durable Object class migrations. The first v3.6.0 upload introduced mail-ws-v1; rolling back to a pre-WebSocket version requires redeploying compatible code with that class retained. Later deployment rollbacks within the same migration can use the normal workflow.
