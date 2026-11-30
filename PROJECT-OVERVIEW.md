@@ -96,7 +96,7 @@ Administrator-triggered behavior:
 3. `Ignore this version` stores only that tag in the browser and does not suppress later versions.
 4. `Update now` calls the authenticated Worker endpoint.
 5. The Worker dispatches `sync-upstream.yml` with `apply=true` using a server-side GitHub token.
-6. The workflow merges and validates upstream, pushes the verified result to `main`, and explicitly dispatches `deploy-production.yml` (pushes made with `GITHUB_TOKEN` do not trigger another push workflow).
+6. The workflow merges and validates upstream, pushes the verified result to `main`, and explicitly dispatches `deploy-production.yml` (pushes made with `GITHUB_TOKEN` do not trigger another push workflow). Deployment prepares the additive release schema and refreshes settings through the Cloudflare API before uploading the Worker; the public initializer is not used by production CI.
 7. A merge conflict or failed validation stops the update before production deployment.
 
 The sync workflow also updates the frontend's displayed `currentVersion` to the exact stable release tag before validation, so the version label does not remain stuck on an older release after a successful update.
@@ -217,3 +217,11 @@ Relevant checks: frontend `test/attachment-preview.test.js`, Worker `test/attach
 
 - Release preparation now runs through the existing Cloudflare deployment API authorization in mail-worker/scripts/prepare-production.mjs, before uploading code. It applies only this release's additive schema/index changes and refreshes the existing settings cache; it does not depend on the public initializer or put JWT secrets in URLs. The public initializer remains available for normal upstream installations.
 - Cloudflare prevents version rollback across Durable Object class migrations. The first v3.6.0 upload introduced mail-ws-v1; rolling back to a pre-WebSocket version requires redeploying compatible code with that class retained. Later deployment rollbacks within the same migration can use the normal workflow.
+### Verified release result
+
+- Integration commit: `e01bc91`; deployment preparation fix: `ad6c27a`.
+- Successful production run: https://github.com/lbadguy/cloud-mail/actions/runs/46422492092
+- Validation: 29 frontend tests, 77 Worker tests, production frontend build, Wrangler dry-run, real-browser synthetic all-mail refresh/claim entry and sender/CC/BCC controls. Browser privacy acceptance recorded zero protected reader/editor tracking requests.
+- Production checks: site and public settings returned successfully; unauthenticated preview/receipt calls returned application code 401; `/oss/setting%3A` and `/api/oss/auth-uid%3A1` returned 404; plain HTTP `/realtime` returned 426, as expected without a WebSocket upgrade.
+- Original mail auto-refresh was disabled and remains disabled (`autoRefresh=1` in v3.6). The update checker remains on-demand only.
+- Production authenticated sending, recipient-side delivery, live WebSocket mail notifications and real private attachments were not exercised by these synthetic/read-only checks.
