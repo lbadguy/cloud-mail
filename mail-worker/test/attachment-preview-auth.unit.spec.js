@@ -1,13 +1,15 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {DatabaseSync} from 'node:sqlite'
 import dayjs from 'dayjs'
+import constant from '../src/const/constant'
 
 const auth = vi.hoisted(() => ({valid:true, permissions:[], user:{userId:7,email:'owner@example.com'}}))
-vi.mock('../src/utils/jwt-utils', () => ({default:{verifyToken:vi.fn(async () => auth.valid ? {userId:auth.user.userId,token:'session'} : null)}}))
+vi.mock('../src/utils/jwt-utils', () => ({default:{verifyToken:vi.fn(async () => auth.valid ? {userId:auth.user.userId,token:'session',gen:constant.AUTH_GEN} : null)}}))
 vi.mock('../src/service/perm-service', () => ({default:{userPermKeys:vi.fn(async () => auth.permissions)}}))
 vi.mock('../src/service/user-service', () => ({default:{updateUserInfo:vi.fn()}}))
 vi.mock('../src/service/r2-service', () => ({default:{toObjResp:vi.fn(async () => new Response('saved-attachment'))}}))
 import r2Service from '../src/service/r2-service'
+import jwtUtils from '../src/utils/jwt-utils'
 import app from '../src/hono/hono'
 import '../src/security/security'
 import '../src/api/email-api'
@@ -28,6 +30,14 @@ beforeEach(() => { auth.valid=true; auth.permissions=[]; auth.user={userId:7,ema
 afterEach(() => {database?.close();database=undefined})
 
 describe('authenticated attachment preview with real ownership SQL', () => {
+    it('rejects legacy sessions without the upstream authentication generation', async () => {
+        const env = environment()
+        jwtUtils.verifyToken.mockResolvedValueOnce({userId:7,token:'session'})
+        const response = await app.request('/email/attachmentPreview?emailId=42&attId=1',{},env)
+        expect((await response.json()).code).toBe(401)
+        expect(r2Service.toObjResp).not.toHaveBeenCalled()
+        expect(env.db.prepare).not.toHaveBeenCalled()
+    })
     it('rejects unauthenticated and unprivileged all-mail access before storage', async () => {
         const env = environment()
         auth.valid=false

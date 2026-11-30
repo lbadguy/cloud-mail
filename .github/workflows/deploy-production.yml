@@ -129,7 +129,7 @@ jobs:
 
       # Apply this additive column before new code can receive email; keeping
       # it after a rollback is harmless and avoids a deployment-time write gap.
-      - name: Prepare source header storage
+      - name: Prepare compatible additive schema
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -142,6 +142,16 @@ jobs:
               pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command 'ALTER TABLE email ADD COLUMN source_headers TEXT' --json
               if ($LASTEXITCODE -ne 0) { throw 'Preparing source header storage failed.' }
             }
+            foreach ($column in @('login_verify', 'login_verify_count')) {
+              $existing = pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command "SELECT name FROM pragma_table_info('setting') WHERE name = '$column'" --json | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or -not $existing -or $existing[0].success -ne $true) { throw "Reading $column schema failed." }
+              if (@($existing[0].results).Count -eq 0) {
+                pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command "ALTER TABLE setting ADD COLUMN $column INTEGER NOT NULL DEFAULT 1" --json
+                if ($LASTEXITCODE -ne 0) { throw "Preparing $column storage failed." }
+              }
+            }
+            pnpm exec wrangler d1 execute lc7c-cloud-mail-db --remote --config wrangler.production.jsonc --command 'CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time); CREATE INDEX IF NOT EXISTS idx_email_to_email_nocase ON email(to_email COLLATE NOCASE); CREATE INDEX IF NOT EXISTS idx_email_send_email_nocase ON email(send_email COLLATE NOCASE)' --json
+            if ($LASTEXITCODE -ne 0) { throw 'Preparing mail search indexes failed.' }
           } finally {
             Pop-Location
           }

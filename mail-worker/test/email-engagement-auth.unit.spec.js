@@ -1,9 +1,10 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {DatabaseSync} from 'node:sqlite'
 import dayjs from 'dayjs'
+import constant from '../src/const/constant'
 
 const auth = vi.hoisted(() => ({valid: true, permissions: [], user: {userId: 7, email: 'owner@example.com'}}))
-vi.mock('../src/utils/jwt-utils', () => ({default: {verifyToken: vi.fn(async () => auth.valid ? {userId: auth.user.userId, token: 'session'} : null)}}))
+vi.mock('../src/utils/jwt-utils', () => ({default: {verifyToken: vi.fn(async () => auth.valid ? {userId: auth.user.userId, token: 'session', gen: constant.AUTH_GEN} : null)}}))
 vi.mock('../src/service/perm-service', () => ({default: {userPermKeys: vi.fn(async () => auth.permissions)}}))
 vi.mock('../src/service/user-service', () => ({default: {updateUserInfo: vi.fn()}}))
 

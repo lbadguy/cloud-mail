@@ -4,7 +4,7 @@ This document is the handoff point for future agents and maintainers. It describ
 
 ## 1. Repository and production
 
-- Integrated stable upstream release: `v3.4.0`.
+- Integrated stable upstream release: `v3.6.0`.
 
 - Fork: `https://github.com/lbadguy/cloud-mail`
 - Upstream: `https://github.com/maillab/cloud-mail`
@@ -204,3 +204,13 @@ Mail detail attachments use a lazy-loaded, site-hosted preview dialog. Both pers
 Previews always block document remote content, independent of the mail-body privacy toggle. They do not claim to protect files subsequently opened in another app or prevent users from intentionally visiting links elsewhere. ZIP expansion is checked before Office parsing; parsing has a 15-second timeout and workers are terminated on close. New custom features must be added separately to `mail-vue/src/data/fork-history.js`; commit history is generated automatically.
 
 Relevant checks: frontend `test/attachment-preview.test.js`, Worker `test/attachment-preview-auth.unit.spec.js`, frontend production build and Wrangler dry-run. Use synthetic hostile documents to verify external requests remain blocked; do not send real mail as part of routine preview QA.
+
+## v3.6.0 integration (2026-11-30)
+
+- The production Worker now binds `ws` to the upstream `MailHub` SQLite Durable Object (`mail-ws-v1` migration). Mail arrival notifications use `/realtime` and the existing authenticated session.
+- Upstream authentication generation checking is retained. Sessions created before this release must sign in again; this is intentional.
+- The all-mail search uses the upstream store; no-recipient claiming follows `searchParams.status`, and refresh preserves that filter.
+- Upstream signed image proxying is retained, while our sandboxed reader and editor still block external/proxy image loads by default. A proxy conceals client network details but can still signal an open; the shield remains the control to allow content for one mail.
+- Sender mailbox/name selection and private attachment previews are retained alongside upstream CC/BCC. Recipients' BCC lists remain excluded from inbound copies.
+- Public object routes and the KV object reader restrict keys to `attachments/` and `static/`, preserving the local security hardening found before integration.
+- The original local checkout had uncommitted object-access changes; they were left intact. The integration was prepared in `D:\nothing just test\cloud-mail-update-v360`.

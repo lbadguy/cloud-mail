@@ -17,7 +17,7 @@ export function parseCommits(output) {
 export function buildHistory(commits) {
     return commits.map(commit => ({
         ...commit,
-        title: commitNotes[commit.sha.slice(0, 7)] || (commit.subject === currentChangeSubject ? ['增加附件预览与预览隐私保护', 'Add attachment previews and preview privacy'] : null) || [commit.subject, commit.subject],
+        title: commitNotes[commit.sha.slice(0, 7)] || (commit.subject === currentChangeSubject ? ['合并上游 v3.6.0 并保留定制功能', 'Integrate upstream v3.6.0 with fork features'] : null) || [commit.subject, commit.subject],
     }))
 }
 
